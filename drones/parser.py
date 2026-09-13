@@ -1,0 +1,213 @@
+"""+++"""
+
+from typing import Optional
+
+from drones.connection import Connection
+from drones.network import Network
+from drones.zone import Zone, ZoneType
+
+
+class ParseError(Exception):
+    """+++"""
+    def __init__(self, line_number: int, message: str) -> None:
+        """+++"""
+        self.line_number = line_number
+        super().__init__(f"Line {line_number}: {message}")
+
+
+class Parser:
+    """+++"""
+
+    @staticmethod
+    def parse(filepath: str) -> tuple[Network, int]:
+        """+++"""
+        network = Network()
+        nb_drones: Optional[int] = None
+
+        with open(filepath, "r") as f:
+            raw_lines = f.readlines()
+
+        for line_number, raw_line in enumerate(raw_lines, start=1):
+            line = Parser._strip_comment(raw_line).strip()
+            if not line:
+                continue
+
+            if nb_drones is None:
+                nb_drones = Parser._parse_drone_count(line, line_number)
+                continue
+
+            if line.startswith("start_hub:"):
+                zone = Parser._parse_hub_line(
+                    line[len("start_hub:"):], line_number
+                )
+                network.add_zone(zone, is_start=True)
+            elif line.startswith("end_hub:"):
+                zone = Parser._parse_hub_line(
+                    line[len("end_hub:"):], line_number
+                )
+                network.add_zone(zone, is_end=True)
+            elif line.startswith("hub:"):
+                zone = Parser._parse_hub_line(
+                    line[len("hub:"):], line_number
+                )
+                network.add_zone(zone)
+            elif line.startswith("connection:"):
+                connection = Parser._parse_connection_line(
+                    line[len("connection:"):], line_number
+                )
+                network.add_connection(connection)
+            else:
+                raise ParseError(line_number, f"Unrecognized line: '{line}'")
+
+        if nb_drones is None:
+            raise ParseError(0, "File is empty or missing nb_drones")
+
+        network.validate()
+        return network, nb_drones
+
+    @staticmethod
+    def _strip_comment(raw_line: str) -> str:
+        """+++"""
+        hash_index = raw_line.find("#")
+        if hash_index == -1:
+            return raw_line
+        return raw_line[:hash_index]
+
+    @staticmethod
+    def _parse_drone_count(line: str, line_number: int) -> int:
+        """+++"""
+        if not line.startswith("nb_drones:"):
+            raise ParseError(
+                line_number, "First line must define 'nb_drones: <number>'"
+            )
+        value_text = line[len("nb_drones:"):].strip()
+        try:
+            value = int(value_text)
+        except ValueError:
+            raise ParseError(
+                line_number, f"nb_drones must be an integer, got {value_text}"
+            ) from None
+        if value < 1:
+            raise ParseError(
+                line_number, "nb_drones must be a positive integer"
+            )
+        return value
+
+    @staticmethod
+    def _split_metadata(
+        content: str, line_number: int
+    ) -> tuple[str, dict[str, str]]:
+        """+++"""
+        content = content.strip()
+        if "[" not in content:
+            return content, {}
+        if not content.endswith("]"):
+            raise ParseError(
+                line_number, "Metadata block must end with ']'"
+            )
+        open_index = content.index("[")
+        main_part = content[:open_index].strip()
+        meta_text = content[open_index + 1:-1].strip()
+
+        metadata: dict[str, str] = {}
+        if meta_text:
+            for tag in meta_text.split():
+                try:
+                    key, value = tag.split("=")
+                except ValueError:
+                    raise ParseError(
+                        line_number, f"Invalid metadata tag: {tag}"
+                    ) from None
+                metadata[key] = value
+        return main_part, metadata
+
+    @staticmethod
+    def _parse_hub_line(content: str, line_number: int) -> Zone:
+        """+++"""
+        main_part, metadata = Parser._split_metadata(content, line_number)
+        parts = main_part.split()
+        if len(parts) != 3:
+            raise ParseError(
+                line_number, f"Expected '<name> <x> <y>', got '{main_part}'"
+            )
+        name, x_text, y_text = parts
+        if "-" in name:
+            raise ParseError(
+                line_number, f"Zone name '{name}' must not contain '-'"
+            )
+
+        try:
+            x = int(x_text)
+            y = int(y_text)
+        except ValueError:
+            raise ParseError(
+                line_number, "Zone coordinates must be integers"
+            ) from None
+
+        zone_type = ZoneType.NORMAL
+        if "zone" in metadata:
+            raw_type = metadata["zone"]
+            try:
+                zone_type = ZoneType(raw_type)
+            except ValueError:
+                raise ParseError(
+                    line_number, f"Invalid zone type: '{raw_type}'"
+                ) from None
+
+        color = metadata.get("color")
+
+        max_drones = 1
+        if "max_drones" in metadata:
+            try:
+                max_drones = int(metadata["max_drones"])
+            except ValueError:
+                raise ParseError(
+                    line_number, "max_drones must be an integer"
+                ) from None
+
+        try:
+            return Zone(
+                name=name,
+                x=x,
+                y=y,
+                zone_type=zone_type,
+                max_drones=max_drones,
+                color=color,
+            )
+        except ValueError as e:
+            raise ParseError(line_number, str(e))
+
+    @staticmethod
+    def _parse_connection_line(content: str, line_number: int) -> Connection:
+        """+++"""
+        main_part, metadata = Parser._split_metadata(content, line_number)
+        try:
+            zone_a, zone_b = main_part.split("-")
+        except ValueError:
+            raise ParseError(
+                line_number, f"Invalid connection endpoints: '{main_part}'"
+            ) from None
+        zone_a = zone_a.strip()
+        zone_b = zone_b.strip()
+        if not zone_a or not zone_b:
+            raise ParseError(
+                line_number, f"Invalid connection endpoints: '{main_part}'"
+            )
+
+        max_link_capacity = 1
+        if "max_link_capacity" in metadata:
+            try:
+                max_link_capacity = int(metadata["max_link_capacity"])
+            except ValueError:
+                raise ParseError(
+                    line_number, "max_link_capacity must be an integer"
+                ) from None
+
+        try:
+            return Connection(
+                zone_a=zone_a,
+                zone_b=zone_b,
+                max_link_capacity=max_link_capacity
+            )
+        except ValueError as e:
+            raise ParseError(line_number, str(e))
