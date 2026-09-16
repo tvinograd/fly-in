@@ -1,0 +1,92 @@
+"""+++"""
+
+from drones.connection import Connection
+from drones.drone import Drone
+from drones.network import Network
+from drones.zone import Zone
+
+
+class Simulator:
+    """+++"""
+    def __init__(
+            self, network: Network, path: list[str], nb_drones: int
+    ):
+        """+++"""
+        self.network = network
+        self.path = path
+        self.drones = [Drone(f"D{i + 1}", path) for i in range(nb_drones)]
+
+    def run(self) -> list[str]:
+        """+++"""
+        start_zone_name = self.network.start_zone
+        end_zone_name = self.network.end_zone
+        assert start_zone_name is not None and end_zone_name is not None
+
+        turn_lines: list[str] = []
+        while not all(drone.is_delivered for drone in self.drones):
+            for connection in self.network.connections:
+                connection.occupants.clear()
+
+            moves_this_turn: list[str] = []
+            for drone in self.drones:
+                if drone.is_delivered:
+                    continue
+
+                current_zone_name = drone.current_zone
+                next_zone_name = drone.next_zone
+                assert next_zone_name is not None  # is_delivered checked
+
+                connection = self._find_connection(
+                    current_zone_name, next_zone_name
+                )
+                next_zone = self.network.get_zone(next_zone_name)
+                next_zone_is_end = next_zone_name == end_zone_name
+
+                zone_has_room = next_zone_is_end or next_zone.has_capacity()
+                connection_has_room = connection.has_capacity()
+
+                if zone_has_room and connection_has_room:
+                    self._commit_move(
+                        drone,
+                        start_zone_name,
+                        end_zone_name,
+                        next_zone,
+                        connection
+                    )
+                    token = f"{drone.drone_id}-{next_zone_name}"
+                    moves_this_turn.append(token)
+
+            if not moves_this_turn:
+                raise RuntimeError(
+                    "Deadlock: no drone could move this turn"
+                )
+
+            turn_lines.append(" ".join(moves_this_turn))
+
+        return turn_lines
+
+    def _find_connection(self, zone_a: str, zone_b: str) -> Connection:
+        """+++"""
+        for neighbor_name, connection in self.network.get_neighbors(zone_a):
+            if neighbor_name == zone_b:
+                return connection
+        raise ValueError(f"No connection between '{zone_a}' and '{zone_b}'")
+
+    def _commit_move(
+            self,
+            drone: Drone,
+            start_zone_name: str,
+            end_zone_name: str,
+            next_zone: Zone,
+            connection: Connection
+    ) -> None:
+        """+++"""
+        old_zone_name = drone.current_zone
+        if old_zone_name != start_zone_name:
+            self.network.get_zone(old_zone_name).remove_drone(drone.drone_id)
+
+        if next_zone.name != end_zone_name:
+            next_zone.add_drone(drone.drone_id)
+
+        connection.add_drone(drone.drone_id)
+        drone.move_to_next_zone()
