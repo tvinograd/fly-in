@@ -12,6 +12,8 @@ class Drone:
         self.drone_id = drone_id
         self.path = path
         self.position_index = 0
+        self.in_transit = False
+        self.transit_turns_remaining = 0
 
     @property
     def current_zone(self) -> str:
@@ -36,4 +38,18 @@ class Drone:
             raise ValueError(f"Drone {self.drone_id} is already delivered")
         self.position_index += 1
 
-# Include transit logic
+    def begin_transit(self, turns: int) -> None:
+        if self.in_transit:
+            raise ValueError(f"Drone '{self.drone_id}' is already mid-transit")
+        self.in_transit = True
+        self.transit_turns_remaining = turns
+
+    def advance_transit(self) -> bool:
+        if not self.in_transit:
+            raise ValueError(f"Drone '{self.drone_id}' is not mid-transit")
+        self.transit_turns_remaining -= 1
+        if self.transit_turns_remaining <= 0:
+            self.position_index += 1
+            self.in_transit = False
+            return True
+        return False
