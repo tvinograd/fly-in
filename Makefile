@@ -1,13 +1,18 @@
-.PHONY: install run debug test clean lint lint-strict
+PYTHON  := python3
+MODULE  := drones
+# MAP can be overwritten by the evaluator
+MAP 	?= maps/easy/01_linear_path.txt
+
+.PHONY: install run debug clean lint lint-strict
 
 install:
-	@echo "???"
+	@echo "No dependencies to install"
 
 run:
-	python3 -m drones
+	@$(PYTHON) -m $(MODULE) $(MAP)
 
 debug:
-	python3 -m pdb -m drones
+	$(PYTHON) -m pdb -m $(MODULE) $(MAP)
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
