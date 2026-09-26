@@ -16,6 +16,7 @@ class Simulator:
         self.path = path
         self.drones = [Drone(f"D{i + 1}", path) for i in range(nb_drones)]
         self._transit_connections: dict[str, Connection] = {}
+        self.turn_states: list[dict[str, int]] = []
 
     def run(self) -> list[str]:
         """+++"""
@@ -58,6 +59,7 @@ class Simulator:
                 )
 
             turn_lines.append(" ".join(moves_this_turn))
+            self.turn_states.append(self._snapshot())
 
         return turn_lines
 
@@ -146,3 +148,16 @@ class Simulator:
 
         connection.add_drone(drone.drone_id)
         drone.move_to_next_zone()
+
+    def _snapshot(self) -> dict[str, int]:
+        """+++"""
+        counts = {
+            name: len(zone.occupants)
+            for name, zone in self.network.zones.items()
+        }
+        counts[self.path[0]] = sum(
+            1 for d in self.drones if d.position_index == 0
+            and not d.in_transit
+        )
+        counts[self.path[-1]] = sum(1 for d in self.drones if d.is_delivered)
+        return counts

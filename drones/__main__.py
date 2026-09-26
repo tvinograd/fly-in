@@ -4,6 +4,7 @@ import sys
 from drones.parser import ParseError, Parser
 from drones.pathfinder import PathFinder
 from drones.simulator import Simulator
+from drones.display import render
 
 
 def main() -> None:
@@ -38,6 +39,11 @@ def main() -> None:
 
     for line in turn_lines:
         print(line)
+
+    if sys.stderr.isatty():
+        print(file=sys.stderr)
+        print("Visual Representation:", file=sys.stderr)
+        render(network, turn_lines, simulator.turn_states)
 
 
 if __name__ == "__main__":
