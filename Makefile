@@ -6,7 +6,7 @@ MAP 	?= maps/easy/01_linear_path.txt
 .PHONY: install run debug clean lint lint-strict
 
 install:
-	@echo "No dependencies to install"
+	$(PYTHON) -m pip install flake8 mypy
 
 run:
 	@$(PYTHON) -m $(MODULE) $(MAP)
