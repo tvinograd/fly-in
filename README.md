@@ -21,7 +21,7 @@ A drone flying toward a restricted zone (2 turns) appears as `D<ID>-<connection>
 Requires Python 3.10+. No runtime dependencies. `flake8` and `mypy` are only needed for linting.
 
 ```
-make install                      # pip install flake8 mypy
+make install                      # create .venv, install flake8 + mypy
 make run                          # default map: maps/easy/01_linear_path.txt
 make run MAP=maps/hard/02_capacity_hell.txt
 python3 -m drones <map_file>      # same, without make
