@@ -23,7 +23,7 @@ class Simulator:
     """
     def __init__(
             self, network: Network, drone_paths: list[list[str]]
-    ):
+    ) -> None:
         """Create one drone per path, all in the start zone.
 
         Args:
@@ -139,7 +139,7 @@ class Simulator:
             self._begin_transit(
                 drone, start_zone_name, end_zone_name, next_zone, connection
             )
-            return f"{drone.drone_id}-{connection.name}"
+            return f"{drone.drone_id}-{current_zone_name}-{next_zone_name}"
 
         self._commit_simple_move(
             drone, start_zone_name, end_zone_name, next_zone, connection
@@ -218,20 +218,15 @@ class Simulator:
     def _snapshot(self) -> dict[str, int]:
         """Count the drones in each zone after this turn, for the display.
 
+        Drones in transit are on a connection, so they are not counted in
+        any zone (even though their restricted zone is already reserved).
+
         Returns:
-            Zone name to number of drones. The start counts the drones still
-            waiting there; the end counts the delivered drones.
+            Zone name to number of drones. The end counts the delivered
+            drones.
         """
-        counts = {
-            name: len(zone.occupants)
-            for name, zone in self.network.zones.items()
-        }
-        start = self.network.start_zone
-        end = self.network.end_zone
-        assert start is not None and end is not None
-        counts[start] = sum(
-            1 for d in self.drones if d.position_index == 0
-            and not d.in_transit
-        )
-        counts[end] = sum(1 for d in self.drones if d.is_delivered)
+        counts = {name: 0 for name in self.network.zones}
+        for drone in self.drones:
+            if not drone.in_transit:
+                counts[drone.current_zone] += 1
         return counts
