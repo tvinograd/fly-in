@@ -1,4 +1,4 @@
-"""+++"""
+"""Parser for the map file format described in the subject."""
 
 from typing import Optional
 
@@ -8,19 +8,37 @@ from drones.zone import Zone, ZoneType
 
 
 class ParseError(Exception):
-    """+++"""
+    """Error in the map file, carrying the line where it was found."""
     def __init__(self, line_number: int, message: str) -> None:
-        """+++"""
+        """Build the error message.
+
+        Args:
+            line_number: Line of the problem (0 if no line applies).
+            message: Human-readable cause.
+        """
         self.line_number = line_number
         super().__init__(f"Line {line_number}: {message}")
 
 
 class Parser:
-    """+++"""
+    """Reads a map file and builds a Network from it."""
 
     @staticmethod
     def parse(filepath: str) -> tuple[Network, int]:
-        """+++"""
+        """Parse a map file.
+
+        Args:
+            filepath: Path to the map file.
+
+        Returns:
+            The network and the number of drones.
+
+        Raises:
+            ParseError: The file breaks a format rule; the message gives the
+                line and the cause.
+            OSError: The file cannot be opened.
+            UnicodeDecodeError: The file is not valid text.
+        """
         network = Network()
         nb_drones: Optional[int] = None
 
@@ -76,7 +94,7 @@ class Parser:
 
     @staticmethod
     def _strip_comment(raw_line: str) -> str:
-        """+++"""
+        """Return the line without anything from the first '#' on."""
         hash_index = raw_line.find("#")
         if hash_index == -1:
             return raw_line
@@ -84,7 +102,19 @@ class Parser:
 
     @staticmethod
     def _parse_drone_count(line: str, line_number: int) -> int:
-        """+++"""
+        """Parse the ``nb_drones: <positive_integer>`` line.
+
+        Args:
+            line: The line, comment and whitespace already removed.
+            line_number: Line number for error messages.
+
+        Returns:
+            The number of drones.
+
+        Raises:
+            ParseError: The line is not ``nb_drones:`` or the value is not a
+                positive integer.
+        """
         if not line.startswith("nb_drones:"):
             raise ParseError(
                 line_number, "First line must define 'nb_drones: <number>'"
@@ -106,7 +136,20 @@ class Parser:
     def _split_metadata(
         content: str, line_number: int
     ) -> tuple[str, dict[str, str]]:
-        """+++"""
+        """Split ``<main part> [key=value ...]`` into its two parts.
+
+        Args:
+            content: Text after the line prefix.
+            line_number: Line number for error messages.
+
+        Returns:
+            The text before the brackets, and the metadata as a dict (empty if
+            there are no brackets).
+
+        Raises:
+            ParseError: The block does not end with ']' or a tag is not
+                ``key=value``.
+        """
         content = content.strip()
         if "[" not in content:
             return content, {}
@@ -132,7 +175,19 @@ class Parser:
 
     @staticmethod
     def _parse_hub_line(content: str, line_number: int) -> Zone:
-        """+++"""
+        """Parse ``<name> <x> <y> [metadata]`` into a Zone.
+
+        Args:
+            content: Text after ``hub:``, ``start_hub:`` or ``end_hub:``.
+            line_number: Line number for error messages.
+
+        Returns:
+            The new zone.
+
+        Raises:
+            ParseError: Wrong number of fields, a dash in the name, non-integer
+                coordinates, unknown zone type or invalid max_drones.
+        """
         main_part, metadata = Parser._split_metadata(content, line_number)
         parts = main_part.split()
         if len(parts) != 3:
@@ -188,7 +243,19 @@ class Parser:
 
     @staticmethod
     def _parse_connection_line(content: str, line_number: int) -> Connection:
-        """+++"""
+        """Parse ``<zone1>-<zone2> [metadata]`` into a Connection.
+
+        Args:
+            content: Text after ``connection:``.
+            line_number: Line number for error messages.
+
+        Returns:
+            The new connection (its zones are checked later by Network).
+
+        Raises:
+            ParseError: The endpoints are not exactly two names, or
+                max_link_capacity is invalid.
+        """
         main_part, metadata = Parser._split_metadata(content, line_number)
         try:
             zone_a, zone_b = main_part.split("-")

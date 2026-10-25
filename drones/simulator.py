@@ -1,4 +1,4 @@
-"""+++"""
+"""Turn-by-turn simulation that enforces the movement rules."""
 
 from drones.connection import Connection
 from drones.drone import Drone
@@ -7,11 +7,29 @@ from drones.zone import Zone, ZoneType
 
 
 class Simulator:
-    """+++"""
+    """Moves drones along their paths one turn at a time.
+
+    Each turn, every drone tries its next move. A move happens only if the
+    destination zone and the connection have room; otherwise the drone waits.
+    The start and end zones have no capacity limit. Drones are processed in
+    ID order, so a drone leaving a zone frees it for the drone behind it in
+    the same turn.
+
+    Attributes:
+        network: The network being simulated.
+        drones: All drones, D1 first.
+        turn_states: Number of drones per zone after each turn, for the
+            display.
+    """
     def __init__(
             self, network: Network, drone_paths: list[list[str]]
     ):
-        """+++"""
+        """Create one drone per path, all in the start zone.
+
+        Args:
+            network: The parsed network.
+            drone_paths: One path per drone, D1 first.
+        """
         self.network = network
         self.drones = [
             Drone(f"D{i + 1}", path) for i, path in enumerate(drone_paths)
@@ -20,7 +38,14 @@ class Simulator:
         self.turn_states: list[dict[str, int]] = []
 
     def run(self) -> list[str]:
-        """+++"""
+        """Run the simulation until every drone is delivered.
+
+        Returns:
+            One output line per turn, e.g. ``D1-roof1 D2-corridorA``.
+
+        Raises:
+            RuntimeError: No drone could move during a turn (deadlock).
+        """
         start_zone_name = self.network.start_zone
         end_zone_name = self.network.end_zone
         assert start_zone_name is not None and end_zone_name is not None
@@ -65,7 +90,11 @@ class Simulator:
         return turn_lines
 
     def _advance_transit(self, drone: Drone) -> str | None:
-        """+++"""
+        """Continue a drone's flight toward a restricted zone.
+
+        Returns:
+            ``D<ID>-<zone>`` if the drone landed this turn, otherwise None.
+        """
         arrived = drone.advance_transit()
         if not arrived:
             return None
@@ -78,7 +107,20 @@ class Simulator:
             start_zone_name: str,
             end_zone_name: str
     ) -> str | None:
-        """+++"""
+        """Move a drone to its next zone if there is room.
+
+        A move into a restricted zone only takes off this turn and lands next
+        turn. The zone is reserved at take-off, so the landing is guaranteed.
+
+        Args:
+            drone: A drone that is neither delivered nor in transit.
+            start_zone_name: Start zone (no capacity limit).
+            end_zone_name: End zone (no capacity limit).
+
+        Returns:
+            The output token (``D<ID>-<zone>`` or ``D<ID>-<connection>``), or
+            None if the drone waits.
+        """
         current_zone_name = drone.current_zone
         next_zone_name = drone.next_zone
         assert next_zone_name is not None  # is_delivered checked
@@ -105,7 +147,11 @@ class Simulator:
         return f"{drone.drone_id}-{next_zone_name}"
 
     def _find_connection(self, zone_a: str, zone_b: str) -> Connection:
-        """+++"""
+        """Return the connection between two zones.
+
+        Raises:
+            ValueError: The two zones are not connected.
+        """
         for neighbor_name, connection in self.network.get_neighbors(zone_a):
             if neighbor_name == zone_b:
                 return connection
@@ -119,7 +165,18 @@ class Simulator:
             next_zone: Zone,
             connection: Connection,
     ) -> None:
-        """+++"""
+        """Take off toward a restricted zone.
+
+        Frees the old zone, reserves the restricted zone and occupies the
+        connection.
+
+        Args:
+            drone: The drone taking off.
+            start_zone_name: Start zone (never counted as occupied).
+            end_zone_name: End zone (never counted as occupied).
+            next_zone: The restricted destination.
+            connection: The connection being flown.
+        """
         old_zone_name = drone.current_zone
         if old_zone_name != start_zone_name:
             self.network.get_zone(old_zone_name).remove_drone(drone.drone_id)
@@ -139,7 +196,15 @@ class Simulator:
             next_zone: Zone,
             connection: Connection,
     ) -> None:
-        """+++"""
+        """Move a drone into a normal or priority zone in one turn.
+
+        Args:
+            drone: The drone moving.
+            start_zone_name: Start zone (never counted as occupied).
+            end_zone_name: End zone (never counted as occupied).
+            next_zone: The destination.
+            connection: The connection used.
+        """
         old_zone_name = drone.current_zone
         if old_zone_name != start_zone_name:
             self.network.get_zone(old_zone_name).remove_drone(drone.drone_id)
@@ -151,7 +216,12 @@ class Simulator:
         drone.move_to_next_zone()
 
     def _snapshot(self) -> dict[str, int]:
-        """+++"""
+        """Count the drones in each zone after this turn, for the display.
+
+        Returns:
+            Zone name to number of drones. The start counts the drones still
+            waiting there; the end counts the delivered drones.
+        """
         counts = {
             name: len(zone.occupants)
             for name, zone in self.network.zones.items()

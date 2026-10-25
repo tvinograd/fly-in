@@ -1,4 +1,4 @@
-"""+++"""
+"""Path planning: shortest paths and spreading drones over them."""
 
 import heapq
 from typing import Optional
@@ -8,11 +8,30 @@ from drones.zone import ZoneType
 
 
 class PathFinder:
-    """+++"""
+    """Finds paths from the start to the end zone and assigns drones.
+
+    There is one strategy: Dijkstra on movement costs, repeated to find paths
+    that share no zones, then a greedy assignment of drones to those paths.
+    """
 
     @staticmethod
     def find_paths(network: Network, nb_drones: int) -> list[list[str]]:
-        """+++"""
+        """Find paths that share no zones except the start and the end.
+
+        Runs Dijkstra, forbids the middle zones of the path found, and repeats
+        until no path is left or there is one path per drone. Drones on
+        different paths can then never block each other.
+
+        Args:
+            network: The parsed network.
+            nb_drones: Number of drones (more paths than drones are useless).
+
+        Returns:
+            The paths, shortest first.
+
+        Raises:
+            ValueError: There is no path at all from the start to the end.
+        """
         paths = [PathFinder.find_shortest_path(network)]
         excluded = set(paths[0][1:-1])
         while len(paths) < nb_drones:
@@ -30,7 +49,21 @@ class PathFinder:
     def assign_paths(
         network: Network, paths: list[list[str]], nb_drones: int
     ) -> list[list[str]]:
-        """+++"""
+        """Choose a path for each drone.
+
+        Drones on one path leave one turn apart, so the k-th drone on a path
+        arrives at about ``cost + k``. Each drone, in order, takes the path
+        where it would arrive earliest; on a tie it takes the first (shortest)
+        path.
+
+        Args:
+            network: The parsed network, used for zone costs.
+            paths: Paths from ``find_paths``, shortest first.
+            nb_drones: Number of drones.
+
+        Returns:
+            One path per drone, in drone order (D1 first).
+        """
         costs = [
             sum(network.get_zone(z).zone_type.movement_cost for z in p[1:])
             for p in paths
@@ -47,7 +80,22 @@ class PathFinder:
     def find_shortest_path(
         network: Network, excluded: Optional[set[str]] = None
     ) -> list[str]:
-        """+++"""
+        """Find the cheapest path from the start to the end with Dijkstra.
+
+        The distance is ``(turns, -priority zones)``: fewer turns always wins,
+        and on equal turns the path through more priority zones wins. Blocked
+        zones and zones in ``excluded`` are skipped.
+
+        Args:
+            network: The parsed network.
+            excluded: Zone names the path must avoid.
+
+        Returns:
+            Zone names from the start to the end.
+
+        Raises:
+            ValueError: The end zone cannot be reached.
+        """
         network.validate()
         start = network.start_zone
         end = network.end_zone
@@ -99,7 +147,16 @@ class PathFinder:
     def _reconstruct_path(
         previous: dict[str, str], start: str, end: str
     ) -> list[str]:
-        """+++"""
+        """Rebuild the path by following ``previous`` back from the end.
+
+        Args:
+            previous: For each reached zone, the zone it was reached from.
+            start: Start zone name.
+            end: End zone name.
+
+        Returns:
+            Zone names from the start to the end.
+        """
         path = [end]
         while path[-1] != start:
             path.append(previous[path[-1]])

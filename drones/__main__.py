@@ -1,4 +1,9 @@
-"""+++"""
+"""Entry point: ``python3 -m drones <map_file>``.
+
+Parses the map, plans the drone paths, runs the simulation and prints one
+line per turn on stdout. When stderr is a terminal, a colored turn-by-turn
+view is also printed there.
+"""
 import sys
 
 from drones.parser import ParseError, Parser
@@ -8,7 +13,11 @@ from drones.display import render
 
 
 def main() -> None:
-    """+++"""
+    """Run the whole program for the map given on the command line.
+
+    Every expected error (unreadable file, invalid map, no path, deadlock) is
+    printed to stderr and the program exits with status 1.
+    """
     if len(sys.argv) != 2:
         print("Usage: python3 -m drones <map_file>", file=sys.stderr)
         sys.exit(1)
