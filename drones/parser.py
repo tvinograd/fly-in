@@ -9,15 +9,19 @@ from drones.zone import Zone, ZoneType
 
 class ParseError(Exception):
     """Error in the map file, carrying the line where it was found."""
-    def __init__(self, line_number: int, message: str) -> None:
+    def __init__(self, line_number: Optional[int], message: str) -> None:
         """Build the error message.
 
         Args:
-            line_number: Line of the problem (0 if no line applies).
+            line_number: Line of the problem, or None if no line applies
+                (e.g. empty file, missing start or end zone).
             message: Human-readable cause.
         """
         self.line_number = line_number
-        super().__init__(f"Line {line_number}: {message}")
+        if line_number is None:
+            super().__init__(message)
+        else:
+            super().__init__(f"Line {line_number}: {message}")
 
 
 class Parser:
@@ -84,12 +88,12 @@ class Parser:
                 raise ParseError(line_number, str(e)) from None
 
         if nb_drones is None:
-            raise ParseError(0, "File is empty or missing nb_drones")
+            raise ParseError(None, "File is empty or missing nb_drones")
 
         try:
             network.validate()
         except ValueError as e:
-            raise ParseError(len(raw_lines), str(e)) from None
+            raise ParseError(None, str(e)) from None
         return network, nb_drones
 
     @staticmethod
@@ -134,21 +138,23 @@ class Parser:
 
     @staticmethod
     def _split_metadata(
-        content: str, line_number: int
+        content: str, line_number: int, allowed_keys: tuple[str, ...]
     ) -> tuple[str, dict[str, str]]:
         """Split ``<main part> [key=value ...]`` into its two parts.
 
         Args:
             content: Text after the line prefix.
             line_number: Line number for error messages.
+            allowed_keys: Keys this kind of line may use.
 
         Returns:
             The text before the brackets, and the metadata as a dict (empty if
             there are no brackets).
 
         Raises:
-            ParseError: The block does not end with ']' or a tag is not
-                ``key=value``.
+            ParseError: The block does not end with ']', a tag is not
+                ``key=value`` with both parts non-empty, or a key is unknown
+                or repeated.
         """
         content = content.strip()
         if "[" not in content:
@@ -170,6 +176,18 @@ class Parser:
                     raise ParseError(
                         line_number, f"Invalid metadata tag: {tag}"
                     ) from None
+                if not key or not value:
+                    raise ParseError(
+                        line_number, f"Invalid metadata tag: {tag}"
+                    )
+                if key not in allowed_keys:
+                    raise ParseError(
+                        line_number, f"Unknown metadata key: '{key}'"
+                    )
+                if key in metadata:
+                    raise ParseError(
+                        line_number, f"Duplicate metadata key: '{key}'"
+                    )
                 metadata[key] = value
         return main_part, metadata
 
@@ -188,7 +206,9 @@ class Parser:
             ParseError: Wrong number of fields, a dash in the name, non-integer
                 coordinates, unknown zone type or invalid max_drones.
         """
-        main_part, metadata = Parser._split_metadata(content, line_number)
+        main_part, metadata = Parser._split_metadata(
+            content, line_number, ("zone", "color", "max_drones")
+        )
         parts = main_part.split()
         if len(parts) != 3:
             raise ParseError(
@@ -256,7 +276,9 @@ class Parser:
             ParseError: The endpoints are not exactly two names, or
                 max_link_capacity is invalid.
         """
-        main_part, metadata = Parser._split_metadata(content, line_number)
+        main_part, metadata = Parser._split_metadata(
+            content, line_number, ("max_link_capacity",)
+        )
         try:
             zone_a, zone_b = main_part.split("-")
         except ValueError:

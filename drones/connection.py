@@ -19,8 +19,12 @@ class Connection:
         """Create a connection.
 
         Raises:
-            ValueError: max_link_capacity is less than 1.
+            ValueError: max_link_capacity is less than 1, or both ends are
+                the same zone.
         """
+        if zone_a == zone_b:
+            raise ValueError(f"Connection '{zone_a}-{zone_b}' links a zone "
+                             "to itself")
         if max_link_capacity < 1:
             raise ValueError(
                 f"max_link_capacity must be a positive integer, "
