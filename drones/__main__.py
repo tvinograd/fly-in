@@ -30,12 +30,13 @@ def main() -> None:
         sys.exit(1)
 
     try:
-        path = PathFinder.find_shortest_path(network)
+        paths = PathFinder.find_paths(network, nb_drones)
     except ValueError as error:
         print(f"Error computing path: {error}", file=sys.stderr)
         sys.exit(1)
 
-    simulator = Simulator(network, path, nb_drones)
+    drone_paths = PathFinder.assign_paths(network, paths, nb_drones)
+    simulator = Simulator(network, drone_paths)
     try:
         turn_lines = simulator.run()
     except RuntimeError as error:

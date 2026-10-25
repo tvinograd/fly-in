@@ -1,6 +1,7 @@
 """+++"""
 
 import heapq
+from typing import Optional
 
 from drones.network import Network
 from drones.zone import ZoneType
@@ -10,15 +11,48 @@ class PathFinder:
     """+++"""
 
     @staticmethod
-    def find_shortest_path(network: Network) -> list[str]:
+    def find_paths(network: Network, nb_drones: int) -> list[list[str]]:
+        """+++"""
+        paths = [PathFinder.find_shortest_path(network)]
+        excluded = set(paths[0][1:-1])
+        while len(paths) < nb_drones:
+            try:
+                path = PathFinder.find_shortest_path(network, excluded)
+            except ValueError:
+                break
+            if path in paths:  # direct start-end link found again
+                break
+            paths.append(path)
+            excluded.update(path[1:-1])
+        return paths
+
+    @staticmethod
+    def assign_paths(
+        network: Network, paths: list[list[str]], nb_drones: int
+    ) -> list[list[str]]:
+        """+++"""
+        costs = [
+            sum(network.get_zone(z).zone_type.movement_cost for z in p[1:])
+            for p in paths
+        ]
+        loads = [0] * len(paths)
+        drone_paths: list[list[str]] = []
+        for _ in range(nb_drones):
+            best = min(range(len(paths)), key=lambda i: costs[i] + loads[i])
+            loads[best] += 1
+            drone_paths.append(paths[best])
+        return drone_paths
+
+    @staticmethod
+    def find_shortest_path(
+        network: Network, excluded: Optional[set[str]] = None
+    ) -> list[str]:
         """+++"""
         network.validate()
         start = network.start_zone
         end = network.end_zone
         assert start is not None and end is not None  # network.validate()
 
-        # Distance is (turns, -priority zones): fewer turns always wins,
-        # on equal turns the path with more priority zones wins.
         distances: dict[str, tuple[int, int]] = {start: (0, 0)}
         previous: dict[str, str] = {}
         visited: set[str] = set()
@@ -37,6 +71,8 @@ class PathFinder:
             for neighbor_name, _ in network.get_neighbors(current_zone):
                 neighbor_zone = network.get_zone(neighbor_name)
                 if neighbor_zone.is_blocked():
+                    continue
+                if excluded and neighbor_name in excluded:
                     continue
 
                 is_priority = neighbor_zone.zone_type is ZoneType.PRIORITY

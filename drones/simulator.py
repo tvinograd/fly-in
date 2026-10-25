@@ -9,12 +9,13 @@ from drones.zone import Zone, ZoneType
 class Simulator:
     """+++"""
     def __init__(
-            self, network: Network, path: list[str], nb_drones: int
+            self, network: Network, drone_paths: list[list[str]]
     ):
         """+++"""
         self.network = network
-        self.path = path
-        self.drones = [Drone(f"D{i + 1}", path) for i in range(nb_drones)]
+        self.drones = [
+            Drone(f"D{i + 1}", path) for i, path in enumerate(drone_paths)
+        ]
         self._transit_connections: dict[str, Connection] = {}
         self.turn_states: list[dict[str, int]] = []
 
@@ -155,9 +156,12 @@ class Simulator:
             name: len(zone.occupants)
             for name, zone in self.network.zones.items()
         }
-        counts[self.path[0]] = sum(
+        start = self.network.start_zone
+        end = self.network.end_zone
+        assert start is not None and end is not None
+        counts[start] = sum(
             1 for d in self.drones if d.position_index == 0
             and not d.in_transit
         )
-        counts[self.path[-1]] = sum(1 for d in self.drones if d.is_delivered)
+        counts[end] = sum(1 for d in self.drones if d.is_delivered)
         return counts
