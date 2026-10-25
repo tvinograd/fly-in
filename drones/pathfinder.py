@@ -3,6 +3,7 @@
 import heapq
 
 from drones.network import Network
+from drones.zone import ZoneType
 
 
 class PathFinder:
@@ -16,13 +17,15 @@ class PathFinder:
         end = network.end_zone
         assert start is not None and end is not None  # network.validate()
 
-        distances: dict[str, int] = {start: 0}
+        # Distance is (turns, -priority zones): fewer turns always wins,
+        # on equal turns the path with more priority zones wins.
+        distances: dict[str, tuple[int, int]] = {start: (0, 0)}
         previous: dict[str, str] = {}
         visited: set[str] = set()
-        heap: list[tuple[int, str]] = [(0, start)]
+        heap: list[tuple[int, int, str]] = [(0, 0, start)]
 
         while heap:
-            current_distance, current_zone = heapq.heappop(heap)
+            turns, priority_bonus, current_zone = heapq.heappop(heap)
 
             if current_zone in visited:
                 continue
@@ -36,13 +39,18 @@ class PathFinder:
                 if neighbor_zone.is_blocked():
                     continue
 
+                is_priority = neighbor_zone.zone_type is ZoneType.PRIORITY
                 new_distance = (
-                    current_distance + neighbor_zone.zone_type.movement_cost
+                    turns + neighbor_zone.zone_type.movement_cost,
+                    priority_bonus - (1 if is_priority else 0),
                 )
-                if new_distance < distances.get(neighbor_name, float("inf")):
+                if (neighbor_name not in distances
+                        or new_distance < distances[neighbor_name]):
                     distances[neighbor_name] = new_distance
                     previous[neighbor_name] = current_zone
-                    heapq.heappush(heap, (new_distance, neighbor_name))
+                    heapq.heappush(
+                        heap, (new_distance[0], new_distance[1], neighbor_name)
+                    )
 
         if end not in visited:
             raise ValueError(
