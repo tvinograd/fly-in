@@ -36,33 +36,42 @@ class Parser:
                 nb_drones = Parser._parse_drone_count(line, line_number)
                 continue
 
-            if line.startswith("start_hub:"):
-                zone = Parser._parse_hub_line(
-                    line[len("start_hub:"):], line_number
-                )
-                network.add_zone(zone, is_start=True)
-            elif line.startswith("end_hub:"):
-                zone = Parser._parse_hub_line(
-                    line[len("end_hub:"):], line_number
-                )
-                network.add_zone(zone, is_end=True)
-            elif line.startswith("hub:"):
-                zone = Parser._parse_hub_line(
-                    line[len("hub:"):], line_number
-                )
-                network.add_zone(zone)
-            elif line.startswith("connection:"):
-                connection = Parser._parse_connection_line(
-                    line[len("connection:"):], line_number
-                )
-                network.add_connection(connection)
-            else:
-                raise ParseError(line_number, f"Unrecognized line: '{line}'")
+            try:
+                if line.startswith("start_hub:"):
+                    zone = Parser._parse_hub_line(
+                        line[len("start_hub:"):], line_number
+                    )
+                    network.add_zone(zone, is_start=True)
+                elif line.startswith("end_hub:"):
+                    zone = Parser._parse_hub_line(
+                        line[len("end_hub:"):], line_number
+                    )
+                    network.add_zone(zone, is_end=True)
+                elif line.startswith("hub:"):
+                    zone = Parser._parse_hub_line(
+                        line[len("hub:"):], line_number
+                    )
+                    network.add_zone(zone)
+                elif line.startswith("connection:"):
+                    connection = Parser._parse_connection_line(
+                        line[len("connection:"):], line_number
+                    )
+                    network.add_connection(connection)
+                else:
+                    raise ParseError(
+                        line_number, f"Unrecognized line: '{line}'"
+                    )
+            except ValueError as e:
+                # Network rejects duplicates/undefined zones with ValueError
+                raise ParseError(line_number, str(e)) from None
 
         if nb_drones is None:
             raise ParseError(0, "File is empty or missing nb_drones")
 
-        network.validate()
+        try:
+            network.validate()
+        except ValueError as e:
+            raise ParseError(len(raw_lines), str(e)) from None
         return network, nb_drones
 
     @staticmethod

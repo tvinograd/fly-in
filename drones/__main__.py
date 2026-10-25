@@ -17,8 +17,13 @@ def main() -> None:
 
     try:
         network, nb_drones = Parser.parse(map_file)
-    except FileNotFoundError:
-        print(f"Error: '{map_file}' not found", file=sys.stderr)
+    except OSError as e:
+        print(f"Error: cannot read '{map_file}': {e.strerror}",
+              file=sys.stderr)
+        sys.exit(1)
+    except UnicodeDecodeError:
+        print(f"Error: '{map_file}' is not a valid text file",
+              file=sys.stderr)
         sys.exit(1)
     except ParseError as e:
         print(f"Error parsing map file: {e}", file=sys.stderr)
