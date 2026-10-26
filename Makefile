@@ -1,16 +1,26 @@
-VENV    := .venv
-PYTHON  := $(VENV)/bin/python3
-MODULE  := drones
-# MAP can be overwritten by the evaluator
-MAP 	?= maps/easy/01_linear_path.txt
+PY       ?= python3
+VENV     := .venv
+PYTHON   := $(VENV)/bin/python3
+STAMP    := $(VENV)/.installed
+MODULE   := drones
+DEV_DEPS := flake8 mypy
+# MAP can be overwritten by the evaluator: make run MAP=path/to/map.txt
+MAP      ?= maps/easy/01_linear_path.txt
 
-.PHONY: install run debug clean fclean lint lint-strict
+MYPY_FLAGS := --warn-return-any --warn-unused-ignores --ignore-missing-imports \
+              --disallow-untyped-defs --check-untyped-defs
+
+.DEFAULT_GOAL := run
+.PHONY: install run debug clean fclean re lint lint-strict
 
 $(PYTHON):
-	python3 -m venv $(VENV)
+	@$(PY) -m venv $(VENV)
 
-install: $(PYTHON)
-	$(PYTHON) -m pip install flake8 mypy
+$(STAMP): $(PYTHON) Makefile
+	$(PYTHON) -m pip install --disable-pip-version-check -q $(DEV_DEPS)
+	touch $@
+
+install: $(STAMP)
 
 run: $(PYTHON)
 	@$(PYTHON) -m $(MODULE) $(MAP)
@@ -18,17 +28,19 @@ run: $(PYTHON)
 debug: $(PYTHON)
 	$(PYTHON) -m pdb -m $(MODULE) $(MAP)
 
+lint: $(STAMP)
+	$(PYTHON) -m flake8 --exclude $(VENV) .
+	$(PYTHON) -m mypy --exclude $(VENV) . $(MYPY_FLAGS)
+
+lint-strict: $(STAMP)
+	$(PYTHON) -m flake8 --exclude $(VENV) .
+	$(PYTHON) -m mypy --exclude $(VENV) . --strict
+
 clean:
-	find . -type d -name "__pycache__" -exec rm -rf {} +
+	find . -path ./$(VENV) -prune -o -type d -name "__pycache__" -exec rm -rf {} +
 	rm -rf .mypy_cache .pytest_cache
 
 fclean: clean
 	rm -rf $(VENV)
 
-lint:
-	$(PYTHON) -m flake8 --exclude $(VENV) .
-	$(PYTHON) -m mypy --exclude $(VENV) . --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
-
-lint-strict:
-	$(PYTHON) -m flake8 --exclude $(VENV) .
-	$(PYTHON) -m mypy --exclude $(VENV) . --strict
+re: fclean install
