@@ -44,11 +44,11 @@ class Display:
         """Describe the occupied zones, e.g. ``bottleneck(1/2)``.
 
         Args:
-            network: The network, for zone colors and capacities.
+            network: The network, for capacities.
             counts: Number of drones per zone after one turn.
 
         Returns:
-            The occupied zones, colored, separated by two spaces.
+            The occupied zones, separated by two spaces.
         """
         parts: list[str] = []
         for name, zone in network.zones.items():
@@ -58,7 +58,7 @@ class Display:
             is_terminal = name in (network.start_zone, network.end_zone)
             label = f"{name}:{count}" if is_terminal \
                 else f"{name}({count}/{zone.max_drones})"
-            parts.append(Display.paint(label, zone.color))
+            parts.append(label)
         return "  ".join(parts)
 
     @staticmethod
