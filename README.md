@@ -24,7 +24,7 @@ Requires Python 3.10+. No runtime dependencies. `flake8` and `mypy` are only nee
 make install                      # create .venv, install flake8 + mypy
 make run                          # default map: maps/easy/01_linear_path.txt
 make run MAP=maps/hard/02_capacity_hell.txt
-python3 -m drones <map_file>      # same, without make
+python3 -m src <map_file>      # same, without make
 make debug                        # run under pdb
 make lint                         # flake8 + mypy
 make clean                        # remove caches
