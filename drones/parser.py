@@ -27,6 +27,8 @@ class ParseError(Exception):
 class Parser:
     """Reads a map file and builds a Network from it."""
 
+    MAX_DRONES = 5000
+
     @staticmethod
     def parse(filepath: str) -> tuple[Network, int]:
         """Parse a map file.
@@ -117,13 +119,15 @@ class Parser:
 
         Raises:
             ParseError: The line is not ``nb_drones:`` or the value is not a
-                positive integer.
+                positive integer up to ``MAX_DRONES``.
         """
         if not line.startswith("nb_drones:"):
             raise ParseError(
                 line_number, "First line must define 'nb_drones: <number>'"
             )
         value_text = line[len("nb_drones:"):].strip()
+        if not value_text:
+            raise ParseError(line_number, "nb_drones has no value")
         try:
             value = int(value_text)
         except ValueError:
@@ -133,6 +137,11 @@ class Parser:
         if value < 1:
             raise ParseError(
                 line_number, "nb_drones must be a positive integer"
+            )
+        if value > Parser.MAX_DRONES:
+            raise ParseError(
+                line_number,
+                f"nb_drones must be at most {Parser.MAX_DRONES}, got {value}"
             )
         return value
 
@@ -152,9 +161,9 @@ class Parser:
             there are no brackets).
 
         Raises:
-            ParseError: The block does not end with ']', a tag is not
-                ``key=value`` with both parts non-empty, or a key is unknown
-                or repeated.
+            ParseError: The block does not end with ']', there is more than
+                one block, a tag is not ``key=value`` with both parts
+                non-empty, or a key is unknown or repeated.
         """
         content = content.strip()
         if "[" not in content:
@@ -166,6 +175,10 @@ class Parser:
         open_index = content.index("[")
         main_part = content[:open_index].strip()
         meta_text = content[open_index + 1:-1].strip()
+        if "[" in meta_text or "]" in meta_text:
+            raise ParseError(
+                line_number, "Only one metadata block [...] is allowed"
+            )
 
         metadata: dict[str, str] = {}
         if meta_text:
